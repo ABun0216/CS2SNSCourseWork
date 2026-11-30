@@ -1,23 +1,34 @@
 import java.io.IOException;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLServerSocketFactory;
+import javax.net.ssl.SSLSocket;
 
 public class ChatServer {
     private static final int PORT = 8888;
-    // Thread-safe list prevents ConcurrentModificationException when users join/leave mid-broadcast
     private static final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
 
     public static void main(String[] args) {
-        System.out.println("ChatServer starting on port " + PORT + "...");
-        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
-            System.out.println("Server is listening for incoming connections.");
+        System.setProperty("javax.net.ssl.keyStore", "certs/serverkeystore.jks");
+        System.setProperty("javax.net.ssl.keyStorePassword", "password123");
+
+        System.out.println("Secure ChatServer (SSL/TLS) starting on port " + PORT + "...");
+        SSLServerSocketFactory ssf = (SSLServerSocketFactory) SSLServerSocketFactory.getDefault();
+
+        try (SSLServerSocket serverSocket = (SSLServerSocket) ssf.createServerSocket(PORT)) {
+            System.out.println("Server is listening for encrypted connections.");
             while (true) {
-                Socket clientSocket = serverSocket.accept();
-                ClientHandler handler = new ClientHandler(clientSocket);
-                clients.add(handler);
-                new Thread(handler).start();
+                SSLSocket clientSocket = (SSLSocket) serverSocket.accept();
+                try {
+                    clientSocket.startHandshake();
+                    ClientHandler handler = new ClientHandler(clientSocket);
+                    clients.add(handler);
+                    new Thread(handler).start();
+                } catch (IOException e) {
+                    System.err.println("[Server]: Rejected connection (TLS handshake failed): " + e.getMessage());
+                    clientSocket.close();
+                }
             }
         } catch (IOException e) {
             System.err.println("Server error: " + e.getMessage());
