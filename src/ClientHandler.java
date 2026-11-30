@@ -3,14 +3,16 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
-
+import java.security.GeneralSecurityException;
 public class ClientHandler implements Runnable {
     private final Socket socket;
     private PrintWriter out;
     private String username;
+    private final AccountStore accountStore;
 
-    public ClientHandler(Socket socket) {
+    public ClientHandler(Socket socket, AccountStore accountStore) {
         this.socket = socket;
+        this.accountStore = accountStore;
     }
 
     @Override
@@ -19,11 +21,17 @@ public class ClientHandler implements Runnable {
             BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
             PrintWriter writer = new PrintWriter(socket.getOutputStream(), true)
         ) {
-            this.out = writer;
-            this.username = in.readLine();
-            if (this.username == null || this.username.isBlank()) {
-                this.username = "Anonymous";
+            String requestedUsername = in.readLine();
+            String password = in.readLine();
+            if (requestedUsername == null || password == null || !accountStore.verify(requestedUsername.trim(), password)) {
+                writer.println("AUTH_FAIL");
+                return;
             }
+
+            this.username = requestedUsername.trim();
+            this.out = writer;
+            writer.println("AUTH_OK");
+            ChatServer.addClient(this);
 
             ChatServer.broadcast("[Server]: " + username + " joined the chat.");
 
@@ -33,6 +41,8 @@ public class ClientHandler implements Runnable {
                     ChatServer.broadcast(username + ": " + message);
                 }
             }
+        } catch (GeneralSecurityException e) {
+            System.err.println("[Server]: Password verification failed internally.");
         } catch (IOException e) {
             System.out.println("[Server]: Connection lost with " + (username != null ? username : "a client") + ".");
         } finally {

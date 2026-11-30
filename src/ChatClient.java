@@ -29,7 +29,13 @@ public class ChatClient {
             System.out.print("Enter your username: ");
             String username = scanner.nextLine().trim();
             out.println(username);
+            System.out.print("Enter your password: ");
+            out.println(scanner.nextLine());
 
+            if (!"AUTH_OK".equals(in.readLine())) {
+                System.out.println("Login failed or the server closed the connection.");
+                return;
+            }
             Thread readerThread = new Thread(() -> {
                 try {
                     String serverMessage;
